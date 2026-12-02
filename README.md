@@ -44,3 +44,97 @@ The starter **compiles**, but the parser tests intentionally fail until the
 Keep the given class and function signatures. Automated grading calls them
 directly, so replacing the interface will make otherwise working code harder
 to grade.
+
+
+## Secure Coding Questions (25 points)
+
+### 1. FIXED Field Bounds Validation
+
+**Question:** Why is it unsafe to call `substr(offset, 6)` without
+checking the remaining length?
+
+**Answer:** If only five bytes remain, `substr()` returns fewer bytes
+than expected without reporting an error. This could cause the parser
+to accept an invalid field or advance the offset incorrectly.
+
+A safe bounds check is:
+
+```cpp
+if (offset > wire.size() || length > wire.size() - offset) {
+    throw ParseError("Truncated fixed field");
+}
+```
+
+### 2. Integer Overflow Prevention
+
+**Question:** Why can `offset + length > wire.size()` be an unsafe
+bounds check?
+
+**Answer:** Since `std::size_t` is an unsigned integer type, adding
+two large values can cause integer wraparound, allowing an invalid
+bounds check to pass.
+
+A safer approach is:
+
+```cpp
+if (offset > wire.size() || length > wire.size() - offset) {
+    throw ParseError("Invalid field length");
+}
+```
+
+Checking the offset first also prevents unsigned underflow.
+
+### 3. Fixed-Size Buffer Overflow
+
+**Question:** What happens when a function copies 24 bytes into
+`char buffer[16]`?
+
+**Answer:** The function writes eight bytes outside the allocated
+buffer, causing undefined behavior and potentially corrupting
+adjacent memory. Under certain conditions, this could allow an
+attacker to modify the program's control flow and execute arbitrary
+code.
+
+One defense is to validate the incoming data length against the
+buffer capacity before copying.
+
+### 4. Dynamic Buffer Overflow
+
+**Question:** What is the risk of using an untrusted
+`declared_length` in `std::memcpy()`?
+
+**Answer:** Although `std::vector` manages memory automatically,
+`std::memcpy()` does not perform bounds checking. An invalid
+declared length could cause a buffer overflow or an out-of-bounds
+read.
+
+Before copying, the parser must verify that:
+
+- The declared length does not exceed the destination buffer size.
+- The declared length does not exceed the available input bytes.
+- The declared length complies with the field specification.
+
+### 5. Format-String Injection
+
+**Question:** Why is `std::printf(received_text)` unsafe?
+
+**Answer:** An attacker could include format specifiers such as
+`%x`, `%s`, or `%n` in the received text, potentially causing
+unauthorized memory reads, memory corruption, or application crashes.
+
+Using a constant format string is safer:
+
+```cpp
+std::printf("%s", received_text);
+```
+
+This treats the received text as data rather than formatting
+instructions.
+
+Additionally, the application must:
+
+- Ensure that the string is null-terminated.
+- Limit the amount of logged data.
+- Sanitize control characters.
+- Mask sensitive information such as PANs.
+- Never log PIN blocks or other sensitive authentication data.

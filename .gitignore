@@ -10,7 +10,8 @@
 *.a
 *.so
 *.exe
-
+# temp files
+*.tmp
 # CMake generated files
 CMakeCache.txt
 CMakeFiles/
@@ -30,3 +31,4 @@ core.*
 
 # Environment variables
 .env
+
