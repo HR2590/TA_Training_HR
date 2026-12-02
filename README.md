@@ -40,6 +40,66 @@ The public tests do not replace integration with the course's Python ISO 8583
 simulator. Run an additional real simulator client-to-authorizer scenario
 through the gateway once its endpoints are configured.
 
+## Structure 
+TA_Training_HR/  (workspace)
+├── src/
+│   └── main.cpp
+├── include/
+│   └── logger.hpp
+├── public/
+│   └── test_gateway.py
+├── CMakeLists.txt
+├── README.md
+├── .gitignore
+└── run_tests.sh
+
+# Build and Execution Instructions
+
+## Step 1. Environment and dependencies
+
+The project is designed to run inside the course Docker container. The required dependencies are:
+
+- GCC/G++ with C++17 support
+- CMake 3.16 or higher
+- Python 3
+- POSIX sockets and threads
+
+No additional installation is required if these dependencies are already available in the container.
+
+## Step 2. Clone the repository
+
+```bash
+git clone https://github.com/HR2590/TA_Training_HR.git
+cd TA_Training_HR
+```
+
+## Step 3. Configure and build the project
+
+```bash
+cmake -S . -B build
+cmake --build build
+```
+
+The resulting executable is located in the project root directory: `./gateway`.
+
+## Step 4. Run the gateway
+
+```bash
+./gateway 0.0.0.0:8500 127.0.0.1:8600
+```
+
+The first argument specifies the listening endpoint, and the second specifies the authorizer endpoint.
+
+## Step 5. Run the public tests
+
+```bash
+python3 public/test_gateway.py --gateway-cmd './gateway {listen} {authorizer}'
+```
+
+The test script automatically starts the gateway and a simulated authorizer.
+
+
+
 ## Questions and Answers
 
 ### 1. Why can one recv() return only part of an ISO 8583 message?
