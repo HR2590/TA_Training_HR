@@ -1,133 +1,46 @@
-# Week 10, Day 2: TCP Gateway Skeleton
+# Week 10, Day 3 — ISO 8583 Parser (C++17)
 
-## Student files
+This repository begins with the **completed Day 2 TCP gateway**. Its networking
+code is provided so that you can concentrate on the ISO 8583 message parser.
 
-- `Day_02_TCP_Gateway_Student_Worksheet.pdf` - requirements, questions, and rubric.
-- `logger.hpp` - optional C++17 thread-safe logging helper.
-- `public/test_gateway.py` - public black-box networking tests.
+## What you receive
 
-Compile a gateway executable that accepts exactly these two IPv4 endpoints:
+- `include/iso8583_parser.hpp`: the complete public class interface and its contracts.
+- `src/iso8583_parser.cpp`: function bodies with numbered `TODO` markers.
+- `include/{session,gateway,logger}.hpp` and corresponding `.cpp` files:
+  the working Day 2 reference gateway.
+- `CMakeLists.txt`: builds the gateway and the standalone parser library.
+- `tests/parser_tests.cpp`: public tests for the parser.
+- `Day_03_Student_Worksheet.md`: assignment and five secure-coding questions.
+
+## Build
 
 ```sh
-./gateway 0.0.0.0:8500 127.0.0.1:8600
-```
-
-The automated test runner allocates fresh ports and starts its own mock authorizer.
-Run it from the directory containing the gateway executable:
-
-```sh
-python3 public/test_gateway.py --gateway-cmd './gateway {listen} {authorizer}'
-```
-
-The placeholders are literal and the runner replaces them with test endpoints.
-No external Python packages are needed. It requires Python 3.9 or newer.
-
-### Submission
-
-Submit a **Git repository URL**, not a ZIP or a binary. Any Git host is accepted,
-provided the instructor can clone the repository. Include all source files,
-build configuration, and a README explaining dependencies, reproducible build
-steps, executable location, invocation, architecture, answers to the five
-questions, and public-test results. The instructor will clone, build, and run
-both suites. A clean-clone build is part of the evaluation.
-
-The mock authorizer understands two-byte big-endian framing for testing. Its
-synthetic message bodies have an ISO 8583-style MTI and bitmap but are not
-validated as genuine ISO 8583 messages. The gateway is required to relay the
-bytes transparently, so it does not need to understand the framing.
-
-The public tests do not replace integration with the course's Python ISO 8583
-simulator. Run an additional real simulator client-to-authorizer scenario
-through the gateway once its endpoints are configured.
-
-## Structure 
-TA_Training_HR/  (workspace)
-├── src/
-│   └── main.cpp
-├── include/
-│   └── logger.hpp
-├── public/
-│   └── test_gateway.py
-├── CMakeLists.txt
-├── README.md
-├── .gitignore
-└── run_tests.sh
-
-# Build and Execution Instructions
-
-## Step 1. Environment and dependencies
-
-The project is designed to run inside the course Docker container. The required dependencies are:
-
-- GCC/G++ with C++17 support
-- CMake 3.16 or higher
-- Python 3
-- POSIX sockets and threads
-
-No additional installation is required if these dependencies are already available in the container.
-
-## Step 2. Clone the repository
-
-```bash
-git clone https://github.com/HR2590/TA_Training_HR.git
-cd TA_Training_HR
-```
-
-## Step 3. Configure and build the project
-
-```bash
 cmake -S . -B build
 cmake --build build
+ctest --test-dir build --output-on-failure
 ```
 
-The resulting executable is located in the project root directory: `./gateway`.
+The starter **compiles**, but the parser tests intentionally fail until the
+`TODO` implementations are complete.
 
-## Step 4. Run the gateway
+## Important boundaries
 
-```bash
-./gateway 0.0.0.0:8500 127.0.0.1:8600
-```
+1. The parser receives an entire ISO **payload**. Do not include the two-byte
+   TCP length header in `Iso8583Parser::parse()`.
+2. Use the NIBSS POS Interface v1.16 specification supplied in the lab.
+   Never assume that another ISO 8583 profile has identical field formats.
+   The [official NIBSS specification](https://nibss-plc.com.ng/wp-content/uploads/2023/03/pos-interface-specification-ver-1-161.pdf)
+   is also available online.
+3. The bitmap in this exercise uses 16 ASCII hexadecimal characters per
+   64-bit bitmap. Support primary and secondary bitmaps.
+4. Only decode fields. No Luhn checks, authorization logic, SQL, or response
+   generation is required today.
+5. Do not silently accept truncated data, unknown fields or leftover bytes.
+   Throw `ParseError` and do not return partial results.
+6. The Day 2 gateway continues forwarding bytes unchanged. The parser is a
+   separate component; do not modify transaction contents while parsing.
 
-The first argument specifies the listening endpoint, and the second specifies the authorizer endpoint.
-
-## Step 5. Run the public tests
-
-```bash
-python3 public/test_gateway.py --gateway-cmd './gateway {listen} {authorizer}'
-```
-
-The test script automatically starts the gateway and a simulated authorizer.
-
-
-
-## Questions and Answers
-
-### 1. Why can one recv() return only part of an ISO 8583 message?
-
-Because TCP is a byte-stream protocol and does not preserve
-message boundaries. A single recv() returns the available bytes,
-which may be only part of an ISO 8583 message.
-
-### 2. What is the difference between the listening socket and an accepted socket?
-
-The listening socket waits for incoming client connections.
-An accepted socket represents an established connection with
-a specific client and is used to send and receive data.
-
-### 3. Why does a successful send() not always mean that all requested bytes were sent?
-
-Because send() may accept fewer bytes than requested.
-Its return value indicates how many bytes were accepted.
-The remaining bytes must be sent using a loop.
-
-### 4. How can the gateway serve several long-lived client connections concurrently?
-
-By creating a dedicated worker thread for each accepted client.
-Each thread manages its own client and authorizer sockets,
-allowing multiple connections to operate independently.
-
-### 5. When one authorizer connection fails, what should happen to the other active clients?
-
-Only the affected session should be terminated, and its sockets
-should be closed. The other active clients should continue
-working without interruption because each session is independent.
+Keep the given class and function signatures. Automated grading calls them
+directly, so replacing the interface will make otherwise working code harder
+to grade.
