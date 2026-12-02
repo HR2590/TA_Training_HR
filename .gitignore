@@ -1,0 +1,32 @@
+# CMake build directory
+/build/
+
+# Gateway executable
+/gateway
+
+# Compiled files
+*.o
+*.obj
+*.a
+*.so
+*.exe
+
+# CMake generated files
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+compile_commands.json
+
+# Python cache
+__pycache__/
+*.pyc
+
+# Logs
+*.log
+
+# Core dumps
+core
+core.*
+
+# Environment variables
+.env
