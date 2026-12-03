@@ -40,18 +40,21 @@ The public tests do not replace integration with the course's Python ISO 8583
 simulator. Run an additional real simulator client-to-authorizer scenario
 through the gateway once its endpoints are configured.
 
-## Structure 
-TA_Training_HR/  (workspace)
+## Project Structure
+
+```text
+TA_Training_HR/              # Workspace
 ├── src/
-│   └── main.cpp
+│   └── main.cpp             # Application entry point
 ├── include/
-│   └── logger.hpp
+│   └── logger.hpp           # Logging utility
 ├── public/
-│   └── test_gateway.py
-├── CMakeLists.txt
-├── README.md
-├── .gitignore
-└── run_tests.sh
+│   └── test_gateway.py      # Public gateway tests
+├── CMakeLists.txt           # CMake build configuration
+├── README.md                # Project documentation
+├── .gitignore               # Git exclusion rules
+└── run_tests.sh             # Test execution script
+```
 
 # Build and Execution Instructions
 
