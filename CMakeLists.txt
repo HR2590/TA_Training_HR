@@ -8,4 +8,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_SOURCE_DIR}")
 
-add_executable(gateway src/main.cpp)
+add_executable(gateway src/main.cpp
+    src/tcp_utils.cpp)
+
+target_include_directories(gateway PRIVATE include)
