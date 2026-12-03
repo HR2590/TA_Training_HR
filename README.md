@@ -1,140 +1,51 @@
-# Week 10, Day 3 — ISO 8583 Parser (C++17)
+# ISO 8583 - Week 10 Day 4 - Student starter
 
-This repository begins with the **completed Day 2 TCP gateway**. Its networking
-code is provided so that you can concentrate on the ISO 8583 message parser.
+This is the **complete Day 3 TCP gateway and 57-DE NIBSS parser**, extended with an
+**unfinished Day 4 SQLite RAII wrapper**. You must implement the wrapper and use it
+to persist financial operations. The TCP gateway remains a transparent proxy;
+it must not fabricate responses, apply merchant authorization rules, or change
+forwarded data. See `../worksheet/DAY04_START_HERE.md` and the PDF worksheet
+in that same directory.
 
-## What you receive
+## What's provided
 
-- `include/iso8583_parser.hpp`: the complete public class interface and its contracts.
-- `src/iso8583_parser.cpp`: function bodies with numbered `TODO` markers.
-- `include/{session,gateway,logger}.hpp` and corresponding `.cpp` files:
-  the working Day 2 reference gateway.
-- `CMakeLists.txt`: builds the gateway and the standalone parser library.
-- `tests/parser_tests.cpp`: public tests for the parser.
-- `Day_03_Student_Worksheet.md`: assignment and five secure-coding questions.
+- Fully working `gateway`, `session`, `logger`, `iso8583_parser` modules
+- `include/database.hpp`, `src/database.cpp` with method bodies marked TODO
+- `schema.sql` plus `tools/init_database.py` to provision a test database
+- Public TCP and persistence acceptance suites
+- Worksheet with general SQL questions and an SQLite C API quick reference
 
-## Build
+## Start
 
 ```sh
-cmake -S . -B build
-cmake --build build
+cmake -S . -B build -DBUILD_TESTING=ON
+cmake --build build -j2
 ctest --test-dir build --output-on-failure
+python3 tools/init_database.py --db /tmp/day04.sqlite --reset
+ISO8583_DB_PATH=/tmp/day04.sqlite ./build/gateway 127.0.0.1:8500 127.0.0.1:8501
 ```
 
-The starter **compiles**, but the parser tests intentionally fail until the
-`TODO` implementations are complete.
+Run the existing gateway regression:
 
-## Important boundaries
-
-1. The parser receives an entire ISO **payload**. Do not include the two-byte
-   TCP length header in `Iso8583Parser::parse()`.
-2. Use the NIBSS POS Interface v1.16 specification supplied in the lab.
-   Never assume that another ISO 8583 profile has identical field formats.
-   The [official NIBSS specification](https://nibss-plc.com.ng/wp-content/uploads/2023/03/pos-interface-specification-ver-1-161.pdf)
-   is also available online.
-3. The bitmap in this exercise uses 16 ASCII hexadecimal characters per
-   64-bit bitmap. Support primary and secondary bitmaps.
-4. Only decode fields. No Luhn checks, authorization logic, SQL, or response
-   generation is required today.
-5. Do not silently accept truncated data, unknown fields or leftover bytes.
-   Throw `ParseError` and do not return partial results.
-6. The Day 2 gateway continues forwarding bytes unchanged. The parser is a
-   separate component; do not modify transaction contents while parsing.
-
-Keep the given class and function signatures. Automated grading calls them
-directly, so replacing the interface will make otherwise working code harder
-to grade.
-
-
-## Secure Coding Questions (25 points)
-
-### 1. FIXED Field Bounds Validation
-
-**Question:** Why is it unsafe to call `substr(offset, 6)` without
-checking the remaining length?
-
-**Answer:** If only five bytes remain, `substr()` returns fewer bytes
-than expected without reporting an error. This could cause the parser
-to accept an invalid field or advance the offset incorrectly.
-
-A safe bounds check is:
-
-```cpp
-if (offset > wire.size() || length > wire.size() - offset) {
-    throw ParseError("Truncated fixed field");
-}
+```sh
+python3 tests/test_gateway_integration.py --gateway ./build/gateway
 ```
 
-### 2. Integer Overflow Prevention
+Run the **Day 4** acceptance suite once you have implemented persistence:
 
-**Question:** Why can `offset + length > wire.size()` be an unsafe
-bounds check?
-
-**Answer:** Since `std::size_t` is an unsigned integer type, adding
-two large values can cause integer wraparound, allowing an invalid
-bounds check to pass.
-
-A safer approach is:
-
-```cpp
-if (offset > wire.size() || length > wire.size() - offset) {
-    throw ParseError("Invalid field length");
-}
+```sh
+python3 tests/public/test_persistence.py --gateway ./build/gateway
 ```
 
-Checking the offset first also prevents unsigned underflow.
+**Expected starter condition:** build and Day 3 tests pass; the Day 4 tests **fail**
+until the SQLite wrapper and gateway persistence integration are implemented.
 
-### 3. Fixed-Size Buffer Overflow
+## Operating constraints
 
-**Question:** What happens when a function copies 24 bytes into
-`char buffer[16]`?
+Each worker must use a separate SQLite connection to the same database file
+selected via `ISO8583_DB_PATH`. Keep binding placeholders named (`:stan`, `:rrn`,
+`:day`); positional bind arguments must use per-statement constants, not magic
+numeric literals. Use the schema and correlation contract specified in the PDF.
 
-**Answer:** The function writes eight bytes outside the allocated
-buffer, causing undefined behavior and potentially corrupting
-adjacent memory. Under certain conditions, this could allow an
-attacker to modify the program's control flow and execute arbitrary
-code.
-
-One defense is to validate the incoming data length against the
-buffer capacity before copying.
-
-### 4. Dynamic Buffer Overflow
-
-**Question:** What is the risk of using an untrusted
-`declared_length` in `std::memcpy()`?
-
-**Answer:** Although `std::vector` manages memory automatically,
-`std::memcpy()` does not perform bounds checking. An invalid
-declared length could cause a buffer overflow or an out-of-bounds
-read.
-
-Before copying, the parser must verify that:
-
-- The declared length does not exceed the destination buffer size.
-- The declared length does not exceed the available input bytes.
-- The declared length complies with the field specification.
-
-### 5. Format-String Injection
-
-**Question:** Why is `std::printf(received_text)` unsafe?
-
-**Answer:** An attacker could include format specifiers such as
-`%x`, `%s`, or `%n` in the received text, potentially causing
-unauthorized memory reads, memory corruption, or application crashes.
-
-Using a constant format string is safer:
-
-```cpp
-std::printf("%s", received_text);
-```
-
-This treats the received text as data rather than formatting
-instructions.
-
-Additionally, the application must:
-
-- Ensure that the string is null-terminated.
-- Limit the amount of logged data.
-- Sanitize control characters.
-- Mask sensitive information such as PANs.
-- Never log PIN blocks or other sensitive authentication data.
+All testing uses synthetic data. Never persist raw ISO messages or full PAN,
+Track 2, PIN blocks or DE55 contents.
