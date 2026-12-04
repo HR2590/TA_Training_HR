@@ -1,4 +1,5 @@
 #pragma once
+#include "database.hpp"
 #include <boost/asio.hpp>
 #include <array>
 #include <cstddef>
@@ -29,6 +30,7 @@ private:
     bool client_eof_ = false;
     bool authorizer_eof_ = false;
     bool stopped_ = false;
+    std::unique_ptr<Database> database_;
 };
 void serve_client(tcp::socket::native_handle_type fd, tcp::endpoint destination);
 }

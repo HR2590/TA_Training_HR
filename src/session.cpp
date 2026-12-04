@@ -5,6 +5,7 @@
 #include <string>
 #include <algorithm>
 #include <unistd.h>
+
 namespace payment_gateway {
 void Session::observe_frames(std::string& pending,const char* data,std::size_t size,const char* direction) {
     constexpr std::size_t header_size=2;
@@ -24,14 +25,227 @@ void Session::observe_frames(std::string& pending,const char* data,std::size_t s
             // Read ISO8583_DB_PATH (same file across workers), own a per-worker
             // Database, and correlate by STAN + RRN + transaction_date.
             // Never block forwarding on SQLite failure or log sensitive fields.
-            const auto count=std::count(message.present.begin(),message.present.end(),true);
-            log(std::string(direction)+" ISO8583 MTI="+message.mti+" fields="+std::to_string(count));
-        } catch(const ParseError& error) {log(std::string(direction)+" unparsed ISO8583 frame: "+error.what());}
-        pending.erase(0,header_size+length);
+                        // Identify financial operation
+            std::string operation;
+            bool is_request = false;
+
+            if (message.mti == "0100" || message.mti == "0110") {
+                operation = "AUTHORIZATION";
+                is_request = message.mti == "0100";
+            }
+            else if (message.mti == "0200" || message.mti == "0210") {
+                operation = "FINANCIAL";
+                is_request = message.mti == "0200";
+            }
+            else if (message.mti == "0220" || message.mti == "0230") {
+                operation = "ADVICE";
+                is_request = message.mti == "0220";
+            }
+            else if (message.mti == "0420" || message.mti == "0430") {
+                operation = "REVERSAL";
+                is_request = message.mti == "0420";
+            }
+
+            // Transaction persistence
+            if (database_ && !operation.empty()) {
+
+                try {
+                    if (!message.present[11] ||
+                        !message.present[37] ||
+                        !message.present[13]) {
+                        throw DatabaseError("Missing correlation fields");
+                    }
+
+                    const auto& stan = message.fields[11];
+                    const auto& rrn  = message.fields[37];
+                    const auto& day  = message.fields[13];
+
+                    // UTC date and timestamp
+                    const std::time_t now = std::time(nullptr);
+                    std::tm utc{};
+
+                    if (!gmtime_r(&now, &utc))
+                        throw DatabaseError("UTC conversion failed");
+
+                    int year = utc.tm_year + 1900;
+
+                    const std::string month = day.substr(0, 2);
+                    const std::string month_day = day.substr(2, 2);
+
+                    if (utc.tm_mon == 0 && month == "12")
+                        --year;
+                    else if (utc.tm_mon == 11 && month == "01")
+                        ++year;
+
+                    const std::string transaction_date =
+                        std::to_string(year) + "-" +
+                        month + "-" + month_day;
+
+                    char timestamp[32]{};
+
+                    if (!std::strftime(timestamp, sizeof(timestamp),
+                                       "%Y-%m-%dT%H:%M:%SZ", &utc))
+                        throw DatabaseError("Timestamp failed");
+
+                    auto transaction = database_->begin_transaction();
+
+                    // INSERT request
+                    if (is_request) {
+
+                        auto stmt = database_->prepare(R"SQL(
+                            INSERT INTO transactions (
+                                stan, rrn, transaction_date,
+                                operation, amount_minor,
+                                merchant_ref, currency, created_at
+                            )
+                            SELECT
+                                :stan, :rrn, :day,
+                                :operation, :amount,
+                                RTRIM(:merchant), :currency, :timestamp
+                            WHERE NOT EXISTS (
+                                SELECT 1 FROM transactions
+                                WHERE stan = :stan
+                                  AND rrn = :rrn
+                                  AND transaction_date = :day
+                                  AND operation = :operation
+                                  AND amount_minor IS :amount
+                                  AND merchant_ref IS RTRIM(:merchant)
+                                  AND currency IS :currency
+                            )
+                        )SQL");
+
+                        stmt.bind(":stan", stan);
+                        stmt.bind(":rrn", rrn);
+                        stmt.bind(":day", transaction_date);
+                        stmt.bind(":operation", operation);
+
+                        constexpr int kAmount = 5;
+                        constexpr int kMerchant = 6;
+                        constexpr int kCurrency = 7;
+
+                        if (message.present[4]) {
+                            stmt.bind(":amount",
+                                static_cast<std::int64_t>(
+                                    std::stoll(message.fields[4])));
+                        }
+                        else {
+                            stmt.bind_null(kAmount);
+                        }
+
+                        if (message.present[42])
+                            stmt.bind(":merchant", message.fields[42]);
+                        else
+                            stmt.bind_null(kMerchant);
+
+                        if (message.present[49])
+                            stmt.bind(":currency", message.fields[49]);
+                        else
+                            stmt.bind_null(kCurrency);
+
+                        stmt.bind(":timestamp", timestamp);
+
+                        stmt.step();
+                    }
+
+                    // UPDATE response
+                    else {
+                            if (!message.present[39])
+                                throw DatabaseError("Missing outcome code");
+
+                            const auto& outcome = message.fields[39];
+
+                            auto stmt = database_->prepare(R"SQL(
+                                UPDATE transactions
+                                SET status = :status,
+                                    outcome_code = :outcome,
+                                    completed_at = :timestamp
+                                WHERE stan = :stan
+                                AND rrn = :rrn
+                                AND transaction_date = :day
+                                AND operation = :operation
+                                AND (:amount IS NULL OR amount_minor = :amount)
+                                AND (:merchant IS NULL OR merchant_ref = RTRIM(:merchant))
+                                AND (:currency IS NULL OR currency = :currency)
+                                AND status = 'PENDING'
+                            )SQL");
+
+                            stmt.bind(":status",
+                                outcome == "00" ? "APPROVED" : "DECLINED");
+
+                            stmt.bind(":outcome", outcome);
+                            stmt.bind(":timestamp", timestamp);
+                            stmt.bind(":stan", stan);
+                            stmt.bind(":rrn", rrn);
+                            stmt.bind(":day", transaction_date);
+                            stmt.bind(":operation", operation);
+
+                            constexpr int kAmount = 8;
+                            constexpr int kMerchant = 9;
+                            constexpr int kCurrency = 10;
+
+                            if (message.present[4])
+                                stmt.bind(":amount",
+                                    static_cast<std::int64_t>(
+                                        std::stoll(message.fields[4])));
+                            else
+                                stmt.bind_null(kAmount);
+
+                            if (message.present[42])
+                                stmt.bind(":merchant", message.fields[42]);
+                            else
+                                stmt.bind_null(kMerchant);
+
+                            if (message.present[49])
+                                stmt.bind(":currency", message.fields[49]);
+                            else
+                                stmt.bind_null(kCurrency);
+
+                            stmt.step();
+
+                            if (database_->changes() != 1)
+                                throw DatabaseError(
+                                    "Missing, duplicate or ambiguous response");
+                        }
+
+                    transaction.commit();
+                }
+                catch (const std::exception&) {
+                    log("Transaction persistence failed");
+                }
+            }
+
+            const auto count = std::count(
+                message.present.begin(),
+                message.present.end(),
+                true
+            );
+
+            log(std::string(direction) +
+                " ISO8583 MTI=" + message.mti +
+                " fields=" + std::to_string(count));
+        
+       
+        }
+        catch(const ParseError&) {
+            log(std::string(direction) + " unparsed ISO8583 frame");
+        }
+         pending.erase(0,header_size+length);
     }
 }
 Session::Session(asio::io_context& io,tcp::endpoint destination)
-    : client_(io),authorizer_(io),destination_(destination) {}
+    : client_(io),authorizer_(io),destination_(destination) {
+
+    const char* db_path = std::getenv("ISO8583_DB_PATH");
+    if (db_path && *db_path) {
+        try {
+            database_ = std::make_unique<Database>(db_path);
+            log("Database connection established");
+        }
+        catch (const std::exception&) {
+            log("Database connection failed");
+        }
+    }
+    }
 tcp::socket& Session::client(){return client_;}
 void Session::start() {
     boost::system::error_code error;

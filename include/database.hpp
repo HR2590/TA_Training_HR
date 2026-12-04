@@ -62,6 +62,7 @@ public:
     bool column_is_null(int column) const;
     void reset();
 
+
 private:
     friend class Database;
     explicit Statement(sqlite3_stmt* statement) noexcept;
