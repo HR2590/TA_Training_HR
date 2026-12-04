@@ -25,5 +25,3 @@ int main(int argc,char* argv[]) {
     try {payment_gateway::Gateway gateway(parse_endpoint(argv[1]),parse_endpoint(argv[2]));gateway.run();}
     catch(const std::exception& error) {std::cerr << "gateway: " << error.what() << '\n';return 1;}
 }
-
-
