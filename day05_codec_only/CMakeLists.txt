@@ -7,7 +7,7 @@ target_include_directories(iso8583_parser PUBLIC include)
 target_compile_options(iso8583_parser PRIVATE -Wall -Wextra -Wpedantic -Wconversion)
 find_package(Threads REQUIRED)
 # Boost.System is header-only for modern Boost; avoid mandatory binary package.
-add_executable(gateway src/main.cpp src/gateway.cpp src/session.cpp src/logger.cpp)
+add_executable(gateway src/main.cpp src/gateway.cpp src/session.cpp src/logger.cpp src/policy_engine.cpp)
 target_include_directories(gateway PRIVATE include)
 target_compile_options(gateway PRIVATE -Wall -Wextra -Wpedantic -Wconversion)
 target_compile_definitions(gateway PRIVATE BOOST_ERROR_CODE_HEADER_ONLY)

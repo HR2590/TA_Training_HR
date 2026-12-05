@@ -9,6 +9,10 @@
 #include <cstdlib>
 #include <cstdint>
 #include <memory>
+#include <boost/asio.hpp>
+
+#include "policy_types.hpp"
+
 namespace payment_gateway {
 namespace {
 std::string now_utc() {
@@ -128,7 +132,16 @@ void Session::observe_frames(std::string& pending,const char* data,std::size_t s
             // Read ISO8583_DB_PATH (same file across workers), own a per-worker
             // Database, and correlate by STAN + RRN + transaction_date.
             // Never block forwarding on SQLite failure or log sensitive fields.
-            try { record_transaction(message,direction); }
+            try { 
+                 record_transaction(message,direction); 
+
+                 if (std::string(direction) == "request")
+                 {
+                       process_request(message);
+                 }
+                 
+                 
+            }
             catch(const std::exception& error){log(std::string("Database persistence failed: ")+error.what());}
             const auto count=std::count(message.present.begin(),message.present.end(),true);
             log(std::string(direction)+" ISO8583 MTI="+message.mti+" fields="+std::to_string(count));
@@ -159,10 +172,7 @@ void Session::read_client() {
         else if(error){self->stop();}
         else {
             self->observe_frames(self->pending_requests_,self->to_authorizer_.data(),bytes,"request");
-            asio::async_write(self->authorizer_,asio::buffer(self->to_authorizer_.data(),bytes),[self](const boost::system::error_code& write_error,std::size_t){
-                if(write_error)self->stop();
-                else if(!self->stopped_)self->read_client();
-            });
+                if(!self->stopped_)self->read_client();
         }
     });
 }
@@ -203,4 +213,115 @@ void serve_client(tcp::socket::native_handle_type fd,tcp::endpoint destination){
         session->start();io.run();
     }catch(const std::exception& error){log(std::string("Session failure: ")+error.what());}
 }
+
+
+void Session::process_request(const ParsedMessage& message)
+{
+    pt::Decision result=decisions::allowed;
+    if(message.mti=="0100"||message.mti=="0200")
+    {
+        result=policy.policies_check(message,database_);
+    }
+                switch(result.result)
+                 {
+                    case pt::PolicyResult::Allow:
+                        forward_to_authorizer(message);
+                        break;
+                    case pt::PolicyResult::Decline:
+                         send_decline_client(message, result);
+                        break;
+                    default:
+                        send_decline_client(message, result);
+                        break;        
+                }
+
+
+ 
+}
+  void Session::forward_to_authorizer(const ParsedMessage& message)
+  {
+     Iso8583Parser parser{};
+
+    const std::string payload = parser.compose(message);
+
+    // Add TCP length header
+    const auto length = payload.size();
+
+    if (length == 0 || length > 65535)
+    {
+        stop();
+        return;
+    }
+
+    auto buffer = std::make_shared<std::string>();
+
+    buffer->push_back(static_cast<char>((length >> 8) & 0xFF));
+    buffer->push_back(static_cast<char>(length & 0xFF));
+    buffer->append(payload);
+
+    auto self = shared_from_this();
+
+    asio::async_write(
+        authorizer_,
+        asio::buffer(*buffer),
+        [self, buffer](const boost::system::error_code& error,
+                       std::size_t)
+        {
+            if (error)
+                self->stop();
+        }
+    );
+  }
+void Session::send_decline_client(const ParsedMessage& message,const pt::Decision& decision)
+{
+    ParsedMessage response{message};
+    response.mti[2]++;
+    // Add response code
+    response.present[39] = true;
+    response.fields[39] = decision.response;
+
+    // Compose response
+    Iso8583Parser parser{};
+    const std::string payload = parser.compose(response);
+
+    const auto length = payload.size();
+
+    if (length == 0 || length > 65535)
+    {
+        stop();
+        return;
+    }
+
+    // Add TCP header
+    auto buffer = std::make_shared<std::string>();
+
+    buffer->push_back(static_cast<char>((length >> 8) & 0xFF));
+    buffer->push_back(static_cast<char>(length & 0xFF));
+    buffer->append(payload);
+
+    // Update database
+    try
+    {
+        record_transaction(response, "response");
+    }
+    catch (const std::exception&)
+    {
+        log("Database persistence failed");
+    }
+
+    // Send response to client
+    auto self = shared_from_this();
+
+    asio::async_write(
+        client_,
+        asio::buffer(*buffer),
+        [self, buffer](const boost::system::error_code& error,
+                       std::size_t)
+        {
+            if (error)
+                self->stop();
+        }
+    );
+}
+
 }

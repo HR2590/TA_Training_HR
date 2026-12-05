@@ -688,6 +688,30 @@ src/main.cpp.s:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/gateway.dir/build.make CMakeFiles/gateway.dir/src/main.cpp.s
 .PHONY : src/main.cpp.s
 
+src/policy_engine.o: src/policy_engine.cpp.o
+.PHONY : src/policy_engine.o
+
+# target to build an object file
+src/policy_engine.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/gateway.dir/build.make CMakeFiles/gateway.dir/src/policy_engine.cpp.o
+.PHONY : src/policy_engine.cpp.o
+
+src/policy_engine.i: src/policy_engine.cpp.i
+.PHONY : src/policy_engine.i
+
+# target to preprocess a source file
+src/policy_engine.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/gateway.dir/build.make CMakeFiles/gateway.dir/src/policy_engine.cpp.i
+.PHONY : src/policy_engine.cpp.i
+
+src/policy_engine.s: src/policy_engine.cpp.s
+.PHONY : src/policy_engine.s
+
+# target to generate assembly for a file
+src/policy_engine.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/gateway.dir/build.make CMakeFiles/gateway.dir/src/policy_engine.cpp.s
+.PHONY : src/policy_engine.cpp.s
+
 src/session.o: src/session.cpp.o
 .PHONY : src/session.o
 
@@ -842,6 +866,9 @@ help:
 	@echo "... src/main.o"
 	@echo "... src/main.i"
 	@echo "... src/main.s"
+	@echo "... src/policy_engine.o"
+	@echo "... src/policy_engine.i"
+	@echo "... src/policy_engine.s"
 	@echo "... src/session.o"
 	@echo "... src/session.i"
 	@echo "... src/session.s"

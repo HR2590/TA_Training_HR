@@ -6,6 +6,8 @@
 #include <string>
 #include <memory>
 #include "database.hpp"
+#include "policy_engine.hpp"
+
 namespace payment_gateway {
 namespace asio = boost::asio;
 using tcp = asio::ip::tcp;
@@ -34,6 +36,17 @@ private:
     bool client_eof_ = false;
     bool authorizer_eof_ = false;
     bool stopped_ = false;
+    pe::policy_engine policy;
+
+  
+    //Added
+
+    void process_request(const ParsedMessage&);
+    void forward_to_authorizer(const ParsedMessage& );
+    void send_decline_client(const ParsedMessage& ,const pt::Decision&);
+    void handle_technical_error(const ParsedMessage& );
 };
-void serve_client(tcp::socket::native_handle_type fd, tcp::endpoint destination);
+  void serve_client(tcp::socket::native_handle_type fd, tcp::endpoint destination);
 }
+
+
