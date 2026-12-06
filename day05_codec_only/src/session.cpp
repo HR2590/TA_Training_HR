@@ -9,6 +9,7 @@
 #include <cstdlib>
 #include <cstdint>
 #include <memory>
+#include <chrono>
 #include <boost/asio.hpp>
 
 #include "policy_types.hpp"
@@ -16,12 +17,36 @@
 namespace payment_gateway {
 namespace {
 std::string now_utc() {
-    const auto t=std::time(nullptr);
+    const auto t = std::time(nullptr);
     std::tm tm{};
-    gmtime_r(&t,&tm);
+    gmtime_r(&t, &tm);
     char buffer[32];
-    std::strftime(buffer,sizeof(buffer),"%Y-%m-%dT%H:%M:%SZ",&tm);
+    std::strftime(buffer, sizeof(buffer),
+                  "%Y-%m-%dT%H:%M:%SZ", &tm);
     return buffer;
+}
+
+int get_timeout(const char* name, int default_value)
+{
+    if (const char* value = std::getenv(name))
+    {
+        try
+        {
+            std::string str(value);
+            std::size_t pos = 0;
+
+            const int parsed = std::stoi(str, &pos);
+
+            if (pos == str.size() && parsed > 0)
+                return parsed;
+        }
+        catch (const std::exception&)
+        {
+            // Keep default value
+        }
+    }
+
+    return default_value;
 }
 std::string transaction_date(const std::string& mmdd) {
     if(mmdd.size()!=4 || mmdd.find_first_not_of("0123456789")!=std::string::npos)
@@ -114,148 +139,156 @@ void Session::record_transaction(const ParsedMessage& msg, const char* direction
     tx.commit();
 }
 
-void Session::observe_frames(std::string& pending,const char* data,std::size_t size,const char* direction)
+void Session::observe_frames(std::string& pending, const char* data,
+                             std::size_t size, const char* direction)
 {
-    constexpr std::size_t header_size = 2;
-
-    pending.append(data, size);
-
-    static const Iso8583Parser parser{};
-
-    while (pending.size() >= header_size && !stopped_)
-    {
-        const auto b0 = static_cast<unsigned char>(pending[0]);
-        const auto b1 = static_cast<unsigned char>(pending[1]);
-
-        const std::size_t length =
-            (static_cast<std::size_t>(b0) << 8U) | b1;
-
-        // Validate frame length
-        if (length == 0)
-        {
-            log(std::string(direction) + " invalid frame length");
-            stop();
-            return;
+    if (size) pending.append(data, size);
+    const bool request = std::string(direction) == "request";
+    if (stopped_ || (request && request_in_progress_)) return;
+    if (pending.size() < 2) return;
+    const std::size_t length =
+        (static_cast<std::size_t>(static_cast<unsigned char>(pending[0])) << 8U)
+        | static_cast<unsigned char>(pending[1]);
+    if (!length) { log("Invalid frame length"); stop(); return; }
+    if (pending.size() - 2 < length) return;
+    if (request) { request_start_ = Clock::now(); request_in_progress_ = true; }
+    auto frame = std::make_shared<std::string>(pending.substr(0, length + 2));
+    pending.erase(0, length + 2);
+    try {
+        const auto message = Iso8583Parser{}.parse(frame->substr(2));
+        try { record_transaction(message, direction); }
+        catch (const std::exception&) { log("Database persistence failed"); }
+        log(std::string(direction) + " ISO8583 MTI=" + message.mti);
+        if (request) {
+            process_request(message, frame);
+        } else {
+            if (!request_in_progress_ || !pending.empty()) {
+                log("Unexpected upstream response"); stop(); return;
+            }
+            authorizer_timer_.cancel();
+            const std::string rc = message.present[39] ? message.fields[39] : "absent";
+            auto self = shared_from_this();
+            asio::async_write(client_, asio::buffer(*frame),
+                [self, frame, rc](const boost::system::error_code& error, std::size_t) {
+                    if (error) { self->stop(); return; }
+                    const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now()-self->request_start_).count();
+                    log("Upstream response RC=" + rc + " latency_ms=" + std::to_string(elapsed));
+                    self->finish_request();
+                });
         }
-        
-        // Wait until the complete frame arrives
-        if (pending.size() - header_size < length)
-            return;
+    } catch (const ParseError&) { log("Invalid ISO8583 message"); stop(); }
+      catch (const std::exception&) { log("Message processing failed"); stop(); }
+}
 
-        const std::string payload =pending.substr(header_size, length);
+Session::Session(asio::io_context& io, tcp::endpoint destination)
+    : client_(io),
+      authorizer_(io),
+      destination_(destination),
+      authorizer_timer_(io)
+{
+    connection_timeout_ms_ =
+        get_timeout("ISO8583_CONNECTION_TIMEOUT_MS", 3000);
 
+    response_timeout_ms_ =
+        get_timeout("ISO8583_RESPONSE_TIMEOUT_MS", 5000);
+
+    const char* path = std::getenv("ISO8583_DB_PATH");
+
+    if (path && *path)
+    {
         try
         {
-            const auto message = parser.parse(payload);
-
-            // Database persistence
-            try
-            {
-                record_transaction(message, direction);
-            }
-            catch (const std::exception&)
-            {
-                log("Database persistence failed");
-            }
-
-            // Process incoming requests only
-            if (std::string(direction) == "request")
-            {
-                process_request(message);
-            }
-
-            const auto count = std::count(message.present.begin(),message.present.end(),true);
-
-            log(std::string(direction) +" ISO8583 MTI=" + message.mti +" fields=" + std::to_string(count));
+            database_ = std::make_unique<Database>(path);
         }
-        catch (const ParseError&)
+        catch (const std::exception& error)
         {
-            log(std::string(direction) +" invalid ISO8583 message");
-
-            stop();
-            return;
+            log(std::string("Database unavailable: ") + error.what());
         }
-        catch (const std::exception&)
-        {
-            log("Message processing failed");
-
-            stop();
-            return;
-        }
-
-        pending.erase(0, header_size + length);
-    }
-}
-Session::Session(asio::io_context& io,tcp::endpoint destination)
-    : client_(io),authorizer_(io),destination_(destination) {
-    const char* path=std::getenv("ISO8583_DB_PATH");
-    if(path && *path) {
-        try {database_=std::make_unique<Database>(path);}
-        catch(const std::exception& error){log(std::string("Database unavailable: ")+error.what());}
     }
 }
 tcp::socket& Session::client(){return client_;}
-void Session::start() {
-    boost::system::error_code error;
-    authorizer_.connect(destination_,error);
-    if(error){log("Authorizer connection failed: "+error.message());stop();return;}
-    read_client();read_authorizer();
-}
-void Session::read_client() {
-    auto self=shared_from_this();
-    client_.async_read_some(asio::buffer(to_authorizer_),[self](const boost::system::error_code& error,std::size_t bytes){
-        if(self->stopped_)return;
-        if(error==asio::error::eof){
-            if (!self->pending_requests_.empty())
-            {
-                log("Client disconnected with incomplete frame");
-                self->stop();
-                return;
+
+
+void Session::start() { read_client(); }
+
+void Session::read_client()
+{
+    if (stopped_ || request_in_progress_) return;
+    observe_frames(pending_requests_, nullptr, 0, "request");
+    if (stopped_ || request_in_progress_) return;
+    auto self = shared_from_this();
+    client_.async_read_some(asio::buffer(to_authorizer_),
+        [self](const boost::system::error_code& error, std::size_t bytes) {
+            if (self->stopped_) return;
+            if (error) {
+                if (!self->pending_requests_.empty()) log("Client disconnected with incomplete frame");
+                self->stop(); return;
             }
-            self->client_eof_=true;
-            self->half_close(self->authorizer_);
-            self->finish_if_done();}
-        else if(error){self->stop();}
-        else {
-            self->observe_frames(self->pending_requests_,self->to_authorizer_.data(),bytes,"request");
-                if(!self->stopped_)self->read_client();
-        }
+            self->observe_frames(self->pending_requests_, self->to_authorizer_.data(), bytes, "request");
+            if (!self->stopped_ && !self->request_in_progress_) self->read_client();
+        });
+}
+
+void Session::finish_request()
+{
+    request_in_progress_ = false;
+    read_client();
+}
+
+void Session::connect_authorizer(std::shared_ptr<std::string> buffer)
+{
+    auto self = shared_from_this();
+    authorizer_timer_.expires_after(std::chrono::milliseconds(connection_timeout_ms_));
+    authorizer_timer_.async_wait([self](const boost::system::error_code& error) {
+        if (!error && !self->stopped_) { log("Authorizer connection timeout"); self->stop(); }
+    });
+    authorizer_.async_connect(destination_, [self, buffer](const boost::system::error_code& error) {
+        if (self->stopped_) return;
+        self->authorizer_timer_.cancel();
+        if (error) { log("Authorizer connection failed"); self->stop(); return; }
+        self->authorizer_connected_ = true;
+        self->send_to_authorizer(buffer);
     });
 }
-void Session::read_authorizer() {
-    auto self=shared_from_this();
-    authorizer_.async_read_some(asio::buffer(to_client_),[self](const boost::system::error_code& error,std::size_t bytes){
-        if(self->stopped_)return;
-        if(error==asio::error::eof){
-            if (!self->pending_responses_.empty())
-            {
-                log("Authorizer disconnected with incomplete frame");
-                self->stop();
-                return;
-            }
-            self->authorizer_eof_=true;
-            self->half_close(self->client_);
-            self->finish_if_done();}
-        else if(error){self->stop();}
-        else {
-            self->observe_frames(self->pending_responses_,self->to_client_.data(),bytes,"response");
-            if(self->stopped_)return;
-            asio::async_write(self->client_,asio::buffer(self->to_client_.data(),bytes),[self](const boost::system::error_code& write_error,std::size_t){
-                if(write_error)self->stop();
-                else if(!self->stopped_)self->read_authorizer();
-            });
-        }
+
+void Session::send_to_authorizer(std::shared_ptr<std::string> buffer)
+{
+    auto self = shared_from_this();
+    authorizer_timer_.expires_after(std::chrono::milliseconds(response_timeout_ms_));
+    authorizer_timer_.async_wait([self](const boost::system::error_code& error) {
+        if (!error && !self->stopped_) { log("Authorizer response timeout"); self->stop(); }
     });
+    asio::async_write(authorizer_, asio::buffer(*buffer),
+        [self, buffer](const boost::system::error_code& error, std::size_t) {
+            if (self->stopped_) return;
+            if (error) { self->stop(); return; }
+            self->read_authorizer();
+        });
 }
-void Session::half_close(tcp::socket& socket) {
-    boost::system::error_code ignored;
-    socket.shutdown(tcp::socket::shutdown_send,ignored);
+
+void Session::read_authorizer()
+{
+    auto self = shared_from_this();
+    authorizer_.async_read_some(asio::buffer(to_client_),
+        [self](const boost::system::error_code& error, std::size_t bytes) {
+            if (self->stopped_) return;
+            if (error) { log("Authorizer disconnected or read failed"); self->stop(); return; }
+            self->observe_frames(self->pending_responses_, self->to_client_.data(), bytes, "response");
+            if (!self->stopped_ && !self->pending_responses_.empty()) self->read_authorizer();
+        });
 }
-void Session::finish_if_done(){if(client_eof_ && authorizer_eof_)stop();}
-void Session::stop(){
-    if(stopped_)return;
-    stopped_=true;
+
+void Session::stop()
+{
+    if (stopped_)
+        return;
+
+    stopped_ = true;
+
     boost::system::error_code ignored;
+
+    authorizer_timer_.cancel(ignored);
+
     client_.close(ignored);
     authorizer_.close(ignored);
 }
@@ -271,65 +304,23 @@ void serve_client(tcp::socket::native_handle_type fd,tcp::endpoint destination){
 }
 
 
-void Session::process_request(const ParsedMessage& message)
+void Session::process_request(const ParsedMessage& message, std::shared_ptr<std::string> frame)
 {
-    pt::Decision result=decisions::allowed;
-    if(message.mti=="0100"||message.mti=="0200")
-    {
-        result=policy.policies_check(message,database_);
-    }
-                switch(result.result)
-                 {
-                    case pt::PolicyResult::Allow:
-                        forward_to_authorizer(message);
-                        break;
-                    case pt::PolicyResult::Decline:
-                         send_decline_client(message, result);
-                        break;
-                    default:
-                        send_decline_client(message, result);
-                        break;        
-                }
-
-
- 
+    pt::Decision result = decisions::allowed;
+    if (message.mti == "0100" || message.mti == "0200")
+        result = policy.policies_check(message, database_);
+    if (result.result == pt::PolicyResult::Allow)
+        forward_to_authorizer(frame);
+    else
+        send_decline_client(message, result);
 }
 
-  void Session::forward_to_authorizer(const ParsedMessage& message)
-  {
-     Iso8583Parser parser{};
+void Session::forward_to_authorizer(std::shared_ptr<std::string> buffer)
+{
+    if (authorizer_connected_) send_to_authorizer(buffer);
+    else connect_authorizer(buffer);
+}
 
-    const std::string payload = parser.compose(message);
-
-    // Add TCP length header
-    const auto length = payload.size();
-   
-
-    if (length == 0 || length > 65535)
-    {
-        stop();
-        return;
-    }
-
-    auto buffer = std::make_shared<std::string>();
-
-    buffer->push_back(static_cast<char>((length >> 8) & 0xFF));
-    buffer->push_back(static_cast<char>(length & 0xFF));
-    buffer->append(payload);
-
-    auto self = shared_from_this();
-
-    asio::async_write(
-        authorizer_,
-        asio::buffer(*buffer),
-        [self, buffer](const boost::system::error_code& error,
-                       std::size_t)
-        {
-            if (error)
-                self->stop();
-        }
-    );
-  }
 void Session::send_decline_client(const ParsedMessage& message,const pt::Decision& decision)
 {
     ParsedMessage response{message};
@@ -373,13 +364,14 @@ void Session::send_decline_client(const ParsedMessage& message,const pt::Decisio
     asio::async_write(
         client_,
         asio::buffer(*buffer),
-        [self, buffer](const boost::system::error_code& error,
-                       std::size_t)
+        [self, buffer](const boost::system::error_code& error,std::size_t)
         {
-            if (error)
-                self->stop();
+            if (error) { self->stop(); return; }
+            if (!self->stopped_) self->finish_request();
         }
     );
+    const auto elapsed =std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now()-request_start_).count();
+    log("Local response RC=" + decision.response + " latency_ms=" + std::to_string(elapsed));
 }
 
 }
