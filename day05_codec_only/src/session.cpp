@@ -137,7 +137,7 @@ void Session::observe_frames(std::string& pending,const char* data,std::size_t s
             stop();
             return;
         }
-
+        
         // Wait until the complete frame arrives
         if (pending.size() - header_size < length)
             return;

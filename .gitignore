@@ -1,5 +1,6 @@
 # CMake build directory
 /build/
+day05_codec_only/build/
 
 # Gateway executable
 /gateway
@@ -31,4 +32,5 @@ core.*
 
 # Environment variables
 .env
+
 
