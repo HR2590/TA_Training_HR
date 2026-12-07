@@ -22,26 +22,7 @@ Database::Database(const std::string& filename) {
         db_=nullptr;
         throw DatabaseError("open database: "+err);
     }
-    
-    int timeout_ms = 400;
-    if (const char* value = std::getenv("ISO8583_DB_TIMEOUT_MS"))
-    {
-        try
-        {
-            std::string str(value);
-            std::size_t pos = 0;
-
-            const int parsed = std::stoi(str, &pos);
-
-            if (pos == str.size() && parsed > 0)
-                timeout_ms = parsed;
-        }
-        catch (const std::exception&)
-        {
-            // Keep default timeout
-        }
-    }
-    sqlite_check(db_, sqlite3_busy_timeout(db_, timeout_ms),"busy timeout");
+    sqlite_check(db_,sqlite3_busy_timeout(db_,1000),"busy timeout");
 }
 Database::~Database() noexcept {if(db_) (void)sqlite3_close(db_);}
 Statement Database::prepare(const std::string& sql) {
