@@ -3,7 +3,6 @@
 day05_codec_only/build/
 
 # Gateway executable
-/gateway
 
 # Compiled files
 *.o
