@@ -23,7 +23,8 @@ python simulator/server.py --host 127.0.0.1 --port 8583 --spec simulator/specs/n
 Terminal 2 (gateway, from `student/`):
 
 ```sh
-ISO8583_DB_PATH="$PWD/gateway/lab.sqlite" ISO8583_UPSTREAM_TIMEOUT_MS=30000 gateway/build/gateway 127.0.0.1:8584 127.0.0.1:8583
+ISO8583_DB_PATH="$PWD/gateway/lab.sqlite" ISO8583_UPSTREAM_TIMEOUT_MS=30000
+gateway/build/gateway 127.0.0.1:8584 127.0.0.1:8583
 ```
 
 Terminal 3 (client, with the virtual environment active):
