@@ -27,10 +27,10 @@ __pycache__/
 *.pyc
 
 # Logs and diagnostic files
-*.log
+
 *.pcap
 *.pcapng
-trace.log*
+
 
 # SQLite database files
 *.db
