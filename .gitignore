@@ -1,8 +1,9 @@
-# CMake build directory
-/build/
-day05_codec_only/build/
+# CMake build directories
+build/
+cmake-build-*/
 
 # Gateway executable
+gateway
 
 # Compiled files
 *.o
@@ -10,20 +11,35 @@ day05_codec_only/build/
 *.a
 *.so
 *.exe
-# temp files
+
+# Temporary files
 *.tmp
+
 # CMake generated files
 CMakeCache.txt
 CMakeFiles/
 cmake_install.cmake
 compile_commands.json
+CTestTestfile.cmake
 
 # Python cache
 __pycache__/
 *.pyc
 
-# Logs
+# Logs and diagnostic files
 *.log
+*.pcap
+*.pcapng
+trace.log*
+
+# SQLite database files
+*.db
+*.sqlite
+*.sqlite3
+*.db-wal
+*.db-shm
+*.sqlite-wal
+*.sqlite-shm
 
 # Core dumps
 core
@@ -31,5 +47,9 @@ core.*
 
 # Environment variables
 .env
+.env.*
+!.env.example
 
-
+# Python virtual environments
+.venv/
+venv/
