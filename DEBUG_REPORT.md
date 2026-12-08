@@ -158,7 +158,7 @@ of transitioning to DECLINED.
 gateway/src/session.cpp:55:void Session::record_transaction(const ParsedMessage& msg, const char* direction) {
 gateway/src/session.cpp:138:            try { record_transaction(message,direction); }
 gateway/src/session.cpp:302:                    record_transaction(request,"request");
-- gateway/src/session.cpp:303:                    record_transaction(response,"response");
+- gateway/src/session.cpp:303:                    record_transaction(response,"request");
 gateway/src/session.cpp:318:            try { record_transaction(request,"request"); }
 gateway/src/session.cpp:340:                record_transaction(response,"response");
 (gdb) list session.cpp:55
