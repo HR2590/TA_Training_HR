@@ -53,3 +53,6 @@ core.*
 # Python virtual environments
 .venv/
 venv/
+
+#Visual Code Settings
+.vscode/
