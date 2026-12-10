@@ -1,26 +1,84 @@
-[gateway] Listening on 127.0.0.1:36701
+[gateway] Listening on 127.0.0.1:33059
 [gateway] forwarded MTI=0200 elapsed_ms=7
 [gateway] local decline MTI=0200 code=03 elapsed_ms=7
-[gateway] local decline MTI=0200 code=14 elapsed_ms=6
+[gateway] local decline MTI=0200 code=14 elapsed_ms=7
 [gateway] forwarded MTI=0200 elapsed_ms=7
 [gateway] local decline MTI=0200 code=61 elapsed_ms=7
 [gateway] local decline MTI=0200 code=61 elapsed_ms=7
-[gateway] local decline MTI=0200 code=30 elapsed_ms=6
+[gateway] local decline MTI=0200 code=30 elapsed_ms=7
 [gateway] forwarded MTI=0220 elapsed_ms=7
 [gateway] forwarded MTI=0420 elapsed_ms=7
 [gateway] forwarded MTI=0800 elapsed_ms=0
-[gateway] forwarded MTI=0200 elapsed_ms=7
+[gateway] forwarded MTI=0200 elapsed_ms=10
 [gateway] forwarded MTI=0200 elapsed_ms=11
-[gateway] forwarded MTI=0200 elapsed_ms=11
+[gateway] forwarded MTI=0200 elapsed_ms=9
+[gateway] forwarded MTI=0200 elapsed_ms=10
+[gateway] local decline MTI=0200 code=58 elapsed_ms=11
 [gateway] forwarded MTI=0200 elapsed_ms=10
 [gateway] local decline MTI=0200 code=58 elapsed_ms=10
+[gateway] forwarded MTI=0100 elapsed_ms=10
+[gateway] local decline MTI=0100 code=58 elapsed_ms=11
+[gateway] local decline MTI=0100 code=58 elapsed_ms=10
+[gateway] forwarded MTI=0200 elapsed_ms=9
+[gateway] local decline MTI=0200 code=58 elapsed_ms=10
+[gateway] forwarded MTI=0200 elapsed_ms=10
+[gateway] forwarded MTI=0200 elapsed_ms=10
+[gateway] local decline MTI=0200 code=58 elapsed_ms=9
+[gateway] local decline MTI=0200 code=58 elapsed_ms=9
+[gateway] Merchant database error: prepare: no such table: merchant_permissions
+[gateway] local decline MTI=0200 code=96 elapsed_ms=10
+[gateway] Merchant database error: prepare: no such table: authorized_merchants
+[gateway] local decline MTI=0200 code=96 elapsed_ms=10
+[gateway] local decline MTI=0200 code=03 elapsed_ms=9
 [gateway] forwarded MTI=0200 elapsed_ms=11
+[gateway] forwarded MTI=0200 elapsed_ms=10
+[gateway] forwarded MTI=0200 elapsed_ms=10
+[gateway] forwarded MTI=0200 elapsed_ms=10
+[gateway] local decline MTI=0100 code=58 elapsed_ms=11
+[gateway] local decline MTI=0100 code=58 elapsed_ms=10
+[gateway] forwarded MTI=0200 elapsed_ms=11
+[gateway] forwarded MTI=0200 elapsed_ms=10
+[gateway] local decline MTI=0200 code=58 elapsed_ms=9
+[gateway] local decline MTI=0100 code=58 elapsed_ms=10
+[gateway] local decline MTI=0100 code=58 elapsed_ms=11
+[gateway] forwarded MTI=0200 elapsed_ms=10
+[gateway] local decline MTI=0200 code=58 elapsed_ms=9
+[gateway] local decline MTI=0200 code=58 elapsed_ms=11
+[gateway] local decline MTI=0100 code=58 elapsed_ms=11
+[gateway] local decline MTI=0100 code=58 elapsed_ms=10
+[gateway] forwarded MTI=0200 elapsed_ms=10
+[gateway] local decline MTI=0200 code=58 elapsed_ms=10
 [gateway] local decline MTI=0200 code=58 elapsed_ms=11
 [gateway] forwarded MTI=0100 elapsed_ms=10
-[gateway] local decline MTI=0100 code=58 elapsed_ms=9
+[gateway] local decline MTI=0100 code=58 elapsed_ms=12
+[gateway] forwarded MTI=0200 elapsed_ms=10
+[gateway] local decline MTI=0200 code=58 elapsed_ms=10
+[gateway] local decline MTI=0200 code=58 elapsed_ms=11
+[gateway] local decline MTI=0100 code=58 elapsed_ms=10
+[gateway] local decline MTI=0100 code=58 elapsed_ms=10
+[gateway] forwarded MTI=0200 elapsed_ms=11
+[gateway] local decline MTI=0200 code=58 elapsed_ms=11
+[gateway] local decline MTI=0200 code=58 elapsed_ms=10
+[gateway] local decline MTI=0100 code=58 elapsed_ms=10
 [gateway] local decline MTI=0100 code=58 elapsed_ms=11
 [gateway] forwarded MTI=0200 elapsed_ms=11
+[gateway] local decline MTI=0200 code=58 elapsed_ms=10
 [gateway] local decline MTI=0200 code=58 elapsed_ms=11
-[gateway] forwarded MTI=0200 elapsed_ms=14
+[gateway] local decline MTI=0100 code=58 elapsed_ms=11
+[gateway] local decline MTI=0100 code=58 elapsed_ms=10
+[gateway] forwarded MTI=0200 elapsed_ms=10
+[gateway] local decline MTI=0200 code=58 elapsed_ms=10
+[gateway] local decline MTI=0200 code=58 elapsed_ms=12
+[gateway] local decline MTI=0100 code=58 elapsed_ms=11
+[gateway] local decline MTI=0100 code=58 elapsed_ms=10
+[gateway] forwarded MTI=0200 elapsed_ms=10
+[gateway] local decline MTI=0200 code=58 elapsed_ms=11
+[gateway] local decline MTI=0200 code=58 elapsed_ms=11
+[gateway] local decline MTI=0100 code=58 elapsed_ms=10
+[gateway] local decline MTI=0100 code=58 elapsed_ms=10
 [gateway] forwarded MTI=0200 elapsed_ms=11
 [gateway] local decline MTI=0200 code=58 elapsed_ms=11
+[gateway] local decline MTI=0200 code=58 elapsed_ms=12
+[gateway] local decline MTI=0100 code=58 elapsed_ms=10
+[gateway] local decline MTI=0100 code=58 elapsed_ms=10
+[gateway] forwarded MTI=0200 elapsed_ms=11

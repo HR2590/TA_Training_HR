@@ -60,6 +60,159 @@ class Suite:
             rows = cur.fetchall()
             conn.commit()
             return rows
+    
+    def database_integrity(self, initial_permissions):
+
+        final_permissions = self.sql(
+            "SELECT merchant_ref, transaction_type "
+            "FROM merchant_permissions ORDER BY 1, 2"
+        )
+
+        errors = []
+
+        # Verify that all original permissions were restored
+        if initial_permissions != final_permissions:
+            errors.append(
+                "Initial and final permissions do not match"
+            )
+
+        # Verify SQLite database integrity
+        integrity = self.sql("PRAGMA integrity_check")
+
+        if integrity != [("ok",)]:
+            errors.append(
+                f"SQLite integrity check failed: {integrity}"
+            )
+
+        # Verify foreign key relationships
+        foreign_keys = self.sql("PRAGMA foreign_key_check")
+
+        if foreign_keys:
+            errors.append(
+                f"Foreign key violations: {foreign_keys}"
+            )
+
+        result = {
+            "name": "DB01 Database integrity",
+            "initial_permissions": len(initial_permissions),
+            "final_permissions": len(final_permissions),
+            "permissions_preserved": (
+                initial_permissions == final_permissions
+            ),
+            "integrity_check": integrity,
+            "foreign_key_check": foreign_keys,
+            "errors": errors,
+            "status": "FAIL" if errors else "PASS"
+        }
+
+        self.results.append(result)
+
+        print(
+            f"{result['status']} {result['name']}",
+            flush=True
+        )
+
+        for error in errors:
+            print(f"  {error}", flush=True)
+
+    def historical_persistence(self):
+
+        query = (
+            "SELECT * FROM transactions ORDER BY id"
+        )
+
+        before = self.sql(query)
+
+        # Generate a new allowed transaction
+        self.case("HP01 New transaction persistence")
+
+        after = self.sql(query)
+
+        errors = []
+
+        # Existing records must remain unchanged
+        after_by_id = {
+            row[0]: row for row in after
+        }
+
+        for row in before:
+
+            if row[0] not in after_by_id:
+                errors.append(
+                    f"Historical record deleted: {row[0]}"
+                )
+
+            elif after_by_id[row[0]] != row:
+                errors.append(
+                    f"Historical record modified: {row[0]}"
+                )
+
+        if len(after) <= len(before):
+            errors.append(
+                "No new transaction record was created"
+            )
+
+        result = {
+            "name": "HP02 Historical record preservation",
+            "records_before": len(before),
+            "records_after": len(after),
+            "errors": errors,
+            "status": "FAIL" if errors else "PASS"
+        }
+
+        self.results.append(result)
+
+        print(
+            f"{result['status']} {result['name']}",
+            flush=True
+        )
+
+        for error in errors:
+            print(f"  {error}", flush=True)
+
+    def permission_matrix(self):
+
+        transaction_types = [
+            ("0200", "000000", "Purchase"),
+            ("0200", "4F0000", "Additional data"),
+            ("0200", "200000", "Refund"),
+            ("0100", "600000", "Preauthorization"),
+            ("0100", "310000", "Balance inquiry")
+        ]
+
+        expected_permissions = {
+            "020000": set(range(1, 11)),
+            "02004F": {1, 2},
+            "020020": {1},
+            "010060": {4},
+            "010031": set()
+        }
+
+        test_id = 0
+
+        for number in range(1, 11):
+
+            for mti, de3, description in transaction_types:
+
+                test_id += 1
+
+                transaction_type = mti + de3[:2]
+
+                allowed = (
+                    number in expected_permissions[transaction_type]
+                )
+
+                self.case(
+                    name=(
+                        f"MT{test_id:02d} "
+                        f"Merchant {number} - {description}"
+                    ),
+                    mti=mti,
+                    de3=de3,
+                    number=number,
+                    code="00" if allowed else "58",
+                    forward=allowed
+                )
 
     def case(self, name, mti='0200', de3='000000', number=1, code='00',
              forward=True, amount=500, pan='4111111111111111', omit=None):
@@ -159,6 +312,82 @@ class Suite:
         self.case('DP05 removed new permission',de3='200000',number=2,code='58',forward=False)
 
 
+    def technical_errors(self):
+
+        # ET01: Empty permission table
+        permissions = self.sql(
+            "SELECT merchant_ref, transaction_type "
+            "FROM merchant_permissions"
+        )
+
+        self.sql("DELETE FROM merchant_permissions")
+
+        try:
+            self.case(
+                "ET01 Empty permission table",
+                code="58",
+                forward=False
+            )
+        finally:
+            for permission in permissions:
+                self.sql(
+                    "INSERT INTO merchant_permissions "
+                    "VALUES (?, ?)",
+                    permission
+                )
+
+        # ET02: Permission lookup failure
+        self.sql(
+            "ALTER TABLE merchant_permissions "
+            "RENAME TO merchant_permissions_backup"
+        )
+
+        try:
+            self.case(
+                "ET02 Permission database error",
+                code="96",
+                forward=False
+            )
+        finally:
+            self.sql(
+                "ALTER TABLE merchant_permissions_backup "
+                "RENAME TO merchant_permissions"
+            )
+
+        # ET03: Merchant registration lookup failure
+        self.sql(
+            "ALTER TABLE authorized_merchants "
+            "RENAME TO authorized_merchants_backup"
+        )
+
+        try:
+            self.case(
+                "ET03 Merchant registration database error",
+                code="96",
+                forward=False
+            )
+        finally:
+            self.sql(
+                "ALTER TABLE authorized_merchants_backup "
+                "RENAME TO authorized_merchants"
+            )
+
+        # ET04: Merchant registration validation priority
+        self.case(
+            "ET04 Unregistered merchant without permissions",
+            number=9999,
+            de3="200000",
+            code="03",
+            forward=False
+        )
+
+        # ET05: Gateway recovery after database errors
+        self.case(
+            "ET05 Recovery after database errors",
+            code="00",
+            forward=True
+        )
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--gateway',required=True,type=Path)
@@ -197,8 +426,15 @@ def main():
                         raise RuntimeError('Gateway startup timeout')
                     suite.regression()
                     if args.mode == 'full':
+
                         suite.permissions()
                         suite.dynamic()
+
+                        # Additional test coverage
+                        suite.technical_errors()
+                        suite.permission_matrix()
+                        suite.historical_persistence()
+                        suite.database_integrity(initial)
                 finally:
                     proc.terminate()
                     try: proc.wait(timeout=5)
