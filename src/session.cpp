@@ -16,9 +16,6 @@
 #include <cstdlib>
 #include <cstdint>
 #include <memory>
-
-#include "rb01.hpp"
-
 namespace payment_gateway {
 namespace {
 std::string now_utc() {
@@ -296,18 +293,8 @@ void Session::start() {
                 log(std::string("Malformed ISO payload, session closed: ")+e.what());
                 break;
             }
-
-           // RB-01 Expiration Date Check
-            const int receipt_year=std::stoi(now_utc().substr(0, 4));
-            std::string reason=rb01::check_expiration(request,receipt_year);
-
             bool local=(request.mti=="0100" || request.mti=="0200");
-
-            if (reason.empty() && local)
-            {
-                reason = decision(request, database_.get());
-            }
-     
+            std::string reason=local ? decision(request,database_.get()) : "";
             if(!reason.empty()) {
                 const auto response=make_decline(request,reason);
                 std::string output=framed(parser.compose(response));
@@ -328,9 +315,6 @@ void Session::start() {
                     log("Upstream connect failed or timed out");break;
                 }
             }
-
-
-
             try { record_transaction(request,"request"); }
             catch(const std::exception& e){log(std::string("Request persistence error: ")+e.what());}
             if(!write_exact(authorizer_.native_handle(),input,upstream_timeout)) {
