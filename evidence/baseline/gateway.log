@@ -1,0 +1,11 @@
+[gateway] Listening on 127.0.0.1:46357
+[gateway] forwarded MTI=0200 elapsed_ms=7
+[gateway] local decline MTI=0200 code=03 elapsed_ms=7
+[gateway] local decline MTI=0200 code=14 elapsed_ms=6
+[gateway] forwarded MTI=0200 elapsed_ms=7
+[gateway] local decline MTI=0200 code=61 elapsed_ms=7
+[gateway] local decline MTI=0200 code=61 elapsed_ms=7
+[gateway] local decline MTI=0200 code=30 elapsed_ms=7
+[gateway] forwarded MTI=0220 elapsed_ms=7
+[gateway] forwarded MTI=0420 elapsed_ms=7
+[gateway] forwarded MTI=0800 elapsed_ms=0
