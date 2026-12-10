@@ -57,3 +57,11 @@ venv/
 
 #Visual Code Settings
 .vscode/
+
+# Logs and diagnostic files
+*.log
+*.pcap
+*.pcapng
+
+# Include technical test evidence
+!evidence/**/*.log
