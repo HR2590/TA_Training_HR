@@ -246,18 +246,23 @@ bool valid_luhn(const std::string& pan) {
     return sum%10==0;
 }
 std::string decision(const ParsedMessage& request, Database* db) {
-    for(int de : {2,4,11,13,37,42})if(!request.present[de])return "30";
+    for(int de : {2,3,4,11,13,37,42})if(!request.present[de])return "30";
     if(!digits(request.fields[4]) || request.fields[4].size()!=12)return "30";
     if(!digits(request.fields[11]) || request.fields[11].size()!=6 ||
        request.fields[13].size()!=4 || !digits(request.fields[13]) ||
-       request.fields[37].size()!=12 || request.fields[42].size()!=15)return "30";
+       request.fields[37].size()!=12 || request.fields[42].size()!=15
+       ||request.fields[3].size() != 6) return "30";
     if(std::stoll(request.fields[4])>=1000000)return "61";
     if(!valid_luhn(request.fields[2]))return "14";
     if(!db)return "96";
     try {
         auto stmt=db->prepare("SELECT 1 FROM authorized_merchants WHERE merchant_ref=:merchant LIMIT 1");
         stmt.bind(":merchant",std::string_view(right_trim(request.fields[42])));
-        return stmt.step() ? "" : "03";
+        if(!stmt.step()) return "03";
+        stmt=db->prepare("SELECT 1 FROM merchant_permissions WHERE merchant_ref=:merchant AND transaction_type=:t_type LIMIT 1");
+        stmt.bind(":merchant",std::string_view(right_trim(request.fields[42])));
+        stmt.bind(":t_type",std::string_view(request.mti+request.fields[3].substr(0, 2)));
+        return stmt.step() ? "" : "58";
     } catch(const std::exception& error) {
         log(std::string("Merchant database error: ")+error.what());
         return "96";
